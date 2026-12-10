@@ -1,0 +1,32 @@
+# dependencies and builds
+node_modules/
+dist/
+.vite/
+
+# python lab environment
+.venv/
+__pycache__/
+*.pyc
+
+# generated experiments and research scratch (large, reproducible)
+gen/
+research_notes/
+
+# internal working notes (brief and plan); the findings log is public
+docs/GOAL.md
+docs/PLAN.md
+
+# local tooling
+.claude/
+.DS_Store
+*.log
+
+# local 8K test assets
+public/_dev8k/
+
+# demo film: generated maps and recordings (brushstrokes, sketches and music stay in git)
+demo/out/
+demo/assets/*/satellite.jpg
+demo/assets/*/depth.png
+demo/assets/*/normals.png
+demo/assets/*/water.png

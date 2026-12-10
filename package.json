@@ -1,0 +1,21 @@
+{
+  "name": "terrabanana",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Paint a layout, let Nano Banana 3 turn it into terrain maps, view and export the landscape. Runs entirely in the browser on your own fal key.",
+  "scripts": {
+    "dev": "vite --port 5183 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 5184"
+  },
+  "dependencies": {
+    "@fal-ai/client": "^1.2.0",
+    "fflate": "^0.8.2",
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2",
+    "vite": "^6.0.0"
+  }
+}
