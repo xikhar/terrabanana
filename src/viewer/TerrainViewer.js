@@ -69,7 +69,7 @@ export class TerrainViewer {
       uGridN: { value: 1 }, uWorld: { value: 1 }, uRelief: { value: 1 }, uHeightScale: { value: 1 },
       uAiSign: { value: new THREE.Vector2(1, 1) }, uAiGain: { value: 0 }, uAiLod: { value: 1 }, uDetailNormal: { value: 1 },
       uHasSatellite: { value: false }, uHasAiNormal: { value: false }, uHasWater: { value: false },
-      uLayer: { value: 0 }, uSatMix: { value: 0.7 }, uImageGuide: { value: 0.6 }, uTexScale: { value: 1 },
+      uLayer: { value: 0 }, uSatMix: { value: 0.7 }, uImageGuide: { value: 0.6 }, uTexScale: { value: 1 }, uCloseDetail: { value: 1 },
       uSnowLine: { value: 0.72 }, uSnowSlope: { value: 48 }, uSnowAmount: { value: 0.6 }, uRockSlope: { value: 36 },
       uScree: { value: 0.6 }, uTreeLine: { value: 0.62 }, uSandLevel: { value: 0.06 },
       uSunDir: { value: new THREE.Vector3(0.5, 0.6, 0.5) }, uSunColor: { value: new THREE.Color(1, 1, 1) },
@@ -216,7 +216,7 @@ export class TerrainViewer {
     if (this.mesh) this.mesh.scale.y = look.heightScale;
     u.uLayer.value = Math.max(0, LAYERS.findIndex((l) => l.id === look.layer));
     u.uSatMix.value = look.satelliteMix; u.uImageGuide.value = look.imageGuide; u.uTexScale.value = look.textureScale;
-    u.uDetailNormal.value = look.detailNormal;
+    u.uDetailNormal.value = look.detailNormal; u.uCloseDetail.value = look.closeDetail ?? 1;
     u.uSnowLine.value = look.snowLine; u.uSnowSlope.value = look.snowSlopeDeg; u.uSnowAmount.value = look.snowAmount;
     u.uRockSlope.value = look.rockSlopeDeg; u.uScree.value = look.screeAmount; u.uTreeLine.value = look.treeLine;
     u.uSandLevel.value = look.sandLevel;

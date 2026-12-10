@@ -47,6 +47,7 @@ export function Inspector(app) {
       { type: 'range', path: 'look.sandLevel', label: 'Sand below', min: 0, max: 0.4, step: 0.01, format: pct, effect: 'look' },
       { type: 'range', path: 'look.textureScale', label: 'Texture scale', min: 0.3, max: 4, step: 0.1, format: (v) => `${v.toFixed(1)}×`, effect: 'look' },
       { type: 'range', path: 'look.detailNormal', label: 'Fine relief shading', min: 0, max: 2, step: 0.05, format: pct, effect: 'look' },
+      { type: 'range', path: 'look.closeDetail', label: 'Close-up surface detail', min: 0, max: 2, step: 0.05, format: pct, effect: 'look' },
       { type: 'toggle', path: 'look.water', label: 'Water surfaces', effect: 'look' },
     ],
     light: [

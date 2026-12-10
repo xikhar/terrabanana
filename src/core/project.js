@@ -41,6 +41,7 @@ export function newProject(name = 'Untitled terrain') {
       imageGuide: 0.6,
       textureScale: 1,
       detailNormal: 1,
+      closeDetail: 1,
       snowLine: 0.72, snowSlopeDeg: 48, snowAmount: 0.6,
       rockSlopeDeg: 36, screeAmount: 0.6, treeLine: 0.62, sandLevel: 0.06,
       water: true,

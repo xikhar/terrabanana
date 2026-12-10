@@ -45,7 +45,7 @@ export const fragmentShader = /* glsl */ `
   uniform float uAiGain, uAiLod, uDetailNormal;
   uniform bool uHasSatellite, uHasAiNormal, uHasWater;
   uniform int uLayer;
-  uniform float uSatMix, uImageGuide, uTexScale;
+  uniform float uSatMix, uImageGuide, uTexScale, uCloseDetail;
   uniform float uSnowLine, uSnowSlope, uSnowAmount, uRockSlope, uScree, uTreeLine, uSandLevel;
   uniform vec3 uSunDir, uSunColor, uSkyColor, uGroundColor, uHazeColor;
   uniform float uShadow, uOcclusion, uHaze, uExposure;
@@ -130,6 +130,9 @@ export const fragmentShader = /* glsl */ `
     sDetail = vec3(n * gain, r);
   }
 
+  const float FINE = 6.0;     // the close-up pass repeats the material this many times per tile
+  float gClose;               // how much of the close-up pass this pixel gets: 0 beyond a few hundred metres
+
   // one material layer in one projection: stochastic tiling at two scales, a noise field choosing between them.
   // U and V are the world directions the texture's two axes run along, so its bumps can be put back into the world.
   void layer(int i, vec2 st, vec2 dx, vec2 dy, float w, vec3 U, vec3 V, inout vec3 col, inout vec3 nd, inout float rough) {
@@ -144,6 +147,13 @@ export const fragmentShader = /* glsl */ `
       mat2 turn = mat2(0.80, -0.60, 0.60, 0.80);
       stochastic(f, turn * st * 0.23 + 0.37, turn * dx * 0.23, turn * dy * 0.23, uMatMean[i]);
       c += mixv * sAlbedo; d += mixv * vec3(transpose(turn) * sDetail.xy, sDetail.z);
+    }
+    if (gClose > 0.01) {
+      // close to the camera one tile of texture (38 m) runs out of texels, so the same material is laid on again
+      // six times finer: its normal map gives the grain of the surface, its colour a little matching contrast
+      stochastic(f, st * FINE + 0.19, dx * FINE, dy * FINE, uMatMean[i]);
+      d.xy += gClose * 0.85 * sDetail.xy;
+      c *= mix(vec3(1.0), sAlbedo / max(uMatMean[i], vec3(0.02)), 0.4 * min(gClose, 1.0));
     }
     col += w * c;
     nd += w * (U * d.x + V * d.y);
@@ -229,6 +239,7 @@ export const fragmentShader = /* glsl */ `
     // material textures are not sampled at all
     float dist = length(cameraPosition - vWorld);
     float near = 1.0 - smoothstep(uWorld * 0.10, uWorld * 0.55, dist);
+    gClose = (1.0 - smoothstep(tile * 2.0, tile * 9.0, dist)) * uCloseDetail;
     vec3 mCol = mean, nd = vec3(0.0); float rough = 0.9;
     if (near > 0.004) {
       mCol = vec3(0.0); rough = 0.0;
