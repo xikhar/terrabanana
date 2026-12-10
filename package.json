@@ -15,7 +15,6 @@
     "three": "^0.171.0"
   },
   "devDependencies": {
-    "playwright-core": "^1.65.2",
     "vite": "^6.0.0"
   }
 }

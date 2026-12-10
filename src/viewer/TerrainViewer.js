@@ -76,7 +76,6 @@ export class TerrainViewer {
       uSkyColor: { value: new THREE.Color(0.3, 0.45, 0.7) }, uGroundColor: { value: new THREE.Color(0.18, 0.16, 0.13) },
       uHazeColor: { value: new THREE.Color(0.62, 0.72, 0.84) },
       uShadow: { value: 0.85 }, uOcclusion: { value: 0.8 }, uHaze: { value: 0.5 }, uExposure: { value: 1 },
-      tSketch: { value: blank }, uFx: { value: 0 }, uReveal: { value: 2 }, uRise: { value: 1 },
     };
     this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader });
     this.mesh = null;
@@ -93,20 +92,6 @@ export class TerrainViewer {
     this.resize();
     this._loop = () => { this.controls.update(); r.render(this.scene, this.camera); };
     r.setAnimationLoop(this._loop);
-  }
-
-  /** Stop drawing every frame; the caller places the camera and calls render() itself. */
-  setManual(on) {
-    this.renderer.setAnimationLoop(on ? null : this._loop);
-    this.controls.enabled = !on;
-  }
-  render() { this.renderer.render(this.scene, this.camera); }
-
-  /** Reveal effect: painted layout ahead of a ring at `reveal` (0 centre .. 1 corners), terrain rising behind it. */
-  setFx(fx) {
-    const u = this.uniforms;
-    u.uFx.value = fx ? 1 : 0;
-    if (fx) { u.uReveal.value = fx.reveal; u.uRise.value = fx.rise ?? 1; }
   }
 
   resize() {
@@ -142,7 +127,6 @@ export class TerrainViewer {
     }
     b.satellite = await image('satellite', t.satellite, true);
     b.aiNormal = await image('aiNormal', t.aiNormal, false);
-    b.sketch = t.sketch ? await imageTexture(t.sketch, 1024, true, this.renderer) : null;
     b.geometry = this.buildGeometry(t);
     return b;
   }
@@ -154,7 +138,6 @@ export class TerrainViewer {
     u.tWater.value = b.water || this.blank; u.uHasWater.value = Boolean(b.water);
     u.tSatellite.value = b.satellite || this.blank; u.uHasSatellite.value = Boolean(b.satellite);
     u.tAiNormal.value = b.aiNormal || this.blank; u.uHasAiNormal.value = Boolean(b.aiNormal);
-    u.tSketch.value = b.sketch || this.blank;
     u.uGridN.value = n; u.uWorld.value = t.worldM; u.uRelief.value = t.reliefM;
     if (b.aiNormal) {
       u.uAiSign.value.set(t.normalSign?.[0] ?? 1, t.normalSign?.[1] ?? 1);
@@ -177,7 +160,7 @@ export class TerrainViewer {
   /** Free a prepared terrain, except textures that `keep` still uses. */
   release(b, keep = null) {
     const kept = new Set(keep ? Object.values(keep) : []);
-    for (const key of ['height', 'grad', 'masks', 'water', 'satellite', 'aiNormal', 'sketch']) if (b[key] && !kept.has(b[key])) b[key].dispose();
+    for (const key of ['height', 'grad', 'masks', 'water', 'satellite', 'aiNormal']) if (b[key] && !kept.has(b[key])) b[key].dispose();
     b.geometry.dispose();
   }
 

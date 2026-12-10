@@ -87,31 +87,6 @@ export class PaintCanvas {
     this.ctx.putImageData(img, 0, 0);
   }
 
-  /**
-   * Redraw a recorded layout ({ base, strokes: [{ colour, width, points }] }) up to `progress` (0..1) of
-   * its points. Returns where the brush is, so a caller can show it.
-   */
-  replay(layout, progress = 1) {
-    const ctx = this.ctx, k = SIZE / (layout.size || SIZE);
-    ctx.fillStyle = layout.base;
-    ctx.fillRect(0, 0, SIZE, SIZE);
-    ctx.lineCap = ctx.lineJoin = 'round';
-    let left = Math.round(layout.strokes.reduce((s, st) => s + st.points.length, 0) * progress), tip = null;
-    for (const st of layout.strokes) {
-      if (left <= 0) break;
-      const m = Math.min(left, st.points.length);
-      ctx.strokeStyle = st.colour; ctx.lineWidth = st.width * k;
-      ctx.beginPath();
-      ctx.moveTo(st.points[0][0] * k, st.points[0][1] * k);
-      for (let i = 1; i < m; i++) ctx.lineTo(st.points[i][0] * k, st.points[i][1] * k);
-      if (m === 1) ctx.lineTo(st.points[0][0] * k + 0.01, st.points[0][1] * k + 0.01);
-      ctx.stroke();
-      tip = { x: st.points[m - 1][0] * k, y: st.points[m - 1][1] * k, colour: st.colour, width: st.width * k };
-      left -= m;
-    }
-    return tip;
-  }
-
   snapshot() {
     this.undoStack.push(this.ctx.getImageData(0, 0, SIZE, SIZE));
     if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();

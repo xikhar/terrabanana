@@ -3,6 +3,8 @@
 Paint a layout, let Nano Banana 3 turn it into terrain maps, and explore the landscape in 3D.
 Everything runs in the browser on your own fal key: there is no server.
 
+Live: https://xikhar.github.io/terrabanana/
+
 ```bash
 npm install
 ```
@@ -20,7 +22,6 @@ and press **Generate terrain**. `npm run build` produces a static site in `dist/
 2. **Generate** (four fal calls, `src/fal/`):
    - the layout → a shadow-free, top-down satellite image (`google/nano-banana-3/edit`);
    - that image → a depth map, a normal map and a water mask (`google/nano-banana-3/dense-perception`).
-     Water surfaces come from the mask of the generated image, not from the painted strokes.
 3. **Rebuild height** (`src/pipeline/`, in a worker). Depth gives the large landform, normals give the
    fine relief; the depth scale is calibrated from the normals' slopes, then the two are fused.
 4. **Erode and measure.** Droplet and thermal erosion, then wear, deposit, flow and occlusion maps.
@@ -29,15 +30,14 @@ and press **Generate terrain**. `npm run build` produces a static site in `dist/
 6. **Export.** 16-bit height (PNG and `.r16`, up to 8K with fine relief from the normal map), normal
    map, masks, colour, a GLB mesh, or a screenshot.
 
-Terrains are stored in this browser (IndexedDB, numeric fields gzip-compressed). The fal key is kept in
-local storage and sent only to fal.
+Terrains are stored in this browser (IndexedDB). The fal key is kept in local storage and sent only to fal.
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `src/app.js` | Controller: projects, generation, processing, export. Views call into it. |
-| `src/core/` | Project model and presets, colour legend, tiny store. |
+| `src/core/` | Project model and presets, colour legend, sample list, tiny store. |
 | `src/fal/` | fal client wrapper, the fixed prompts, the generation flow. |
 | `src/pipeline/` | Worker and maths: depth decoding, FFT integration, fusion, erosion, upscaling. |
 | `src/viewer/` | three.js scene, terrain shader, material library. |
@@ -45,15 +45,10 @@ local storage and sent only to fal.
 | `src/export/` | PNG writers, zip bundle, GLB. |
 | `src/storage/` | IndexedDB and preferences. |
 | `src/ui/` | Shell, sidebar, inspector, views, dialogs, controls. |
-| `src/demo/`, `demo/` | The scripted demo film (`?demo`), its brushstroke layouts, music and recorder. See `demo/README.md`. |
-| `public/materials/` | Default ground materials (made with fal PATINA). |
-| `public/samples/` | Four bundled terrains (layout + maps) that load without a key; listed in `src/core/samples.js`, made by `lab/make_samples.py`. |
-| `docs/FINDINGS.md` | Measured findings, newest first. `reports/` holds the research report on how terrain tools work. |
-| `lab/` | The Python prototype the pipeline was first worked out in. |
+| `public/materials/` | Ground materials. |
+| `public/samples/` | Four bundled terrains (layout and maps) that load without a key. |
 
 ## Deploy
 
 The build is static (`npm run build` → `dist/`, relative paths, so it works from any sub-path).
-`.github/workflows/deploy.yml` publishes it to GitHub Pages on every push to `main`; in the repository
-set Settings → Pages → Source to "GitHub Actions" once. The demo film mode and its assets are development
-only and are not in the build.
+`.github/workflows/deploy.yml` publishes it to GitHub Pages on every push to `main`.

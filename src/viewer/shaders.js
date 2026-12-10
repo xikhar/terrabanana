@@ -16,20 +16,11 @@ export const LAYERS = [
 ];
 
 export const vertexShader = /* glsl */ `
-  uniform float uFx, uReveal, uRise;   // reveal effect (off when uFx = 0): the terrain rises behind an expanding ring
   varying vec2 vUv;
   varying vec3 vWorld;
-  varying float vRise;
   void main() {
     vUv = uv;
-    vRise = 1.0;
-    vec3 p = position;
-    if (uFx > 0.0) {
-      float x = clamp((uReveal - length(uv - 0.5) * 1.4142) / 0.42, 0.0, 1.0) - 1.0;
-      vRise = uRise * (1.0 + 2.3 * x * x * x + 1.3 * x * x);      // ease out with a little overshoot
-      p.y *= vRise;
-    }
-    vec4 w = modelMatrix * vec4(p, 1.0);
+    vec4 w = modelMatrix * vec4(position, 1.0);
     vWorld = w.xyz;
     gl_Position = projectionMatrix * viewMatrix * w;
   }
@@ -45,7 +36,6 @@ export const fragmentShader = /* glsl */ `
   uniform sampler2D tWater;       // R   water coverage from the layout
   uniform sampler2D tSatellite;
   uniform sampler2D tAiNormal;    // perception normal map, used for relief finer than the height grid
-  uniform sampler2D tSketch;      // painted layout, shown ahead of the reveal ring
   uniform sampler2DArray tMatAlbedo;
   uniform sampler2DArray tMatDetail;
   uniform vec3 uMatMean[6];
@@ -59,11 +49,9 @@ export const fragmentShader = /* glsl */ `
   uniform float uSnowLine, uSnowSlope, uSnowAmount, uRockSlope, uScree, uTreeLine, uSandLevel;
   uniform vec3 uSunDir, uSunColor, uSkyColor, uGroundColor, uHazeColor;
   uniform float uShadow, uOcclusion, uHaze, uExposure;
-  uniform float uFx, uReveal;
 
   varying vec2 vUv;
   varying vec3 vWorld;
-  varying float vRise;
 
   const float PI = 3.14159265;
 
@@ -181,8 +169,7 @@ export const fragmentShader = /* glsl */ `
     vec2 uv = vUv;
     float h = texture2D(tHeight, uv).r;
     vec2 g = slopeAt(uv);
-    float slopeDeg = degrees(atan(length(g)));      // materials follow the finished terrain
-    g *= vRise;                                     // shading follows the surface as it is drawn
+    float slopeDeg = degrees(atan(length(g)));
     vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
     vec4 masks = texture2D(tMasks, uv);
     float water = uHasWater ? smoothstep(0.35, 0.65, texture2D(tWater, uv).r) : 0.0;
@@ -293,7 +280,7 @@ export const fragmentShader = /* glsl */ `
     vec3 V = normalize(cameraPosition - vWorld);
     vec3 L = normalize(uSunDir);
     float NdotL = max(dot(N, L), 0.0);
-    float shadow = mix(1.0, sunShadow(uv, h), clamp(vRise, 0.0, 1.0));
+    float shadow = sunShadow(uv, h);
     float ao = mix(1.0, masks.a, uOcclusion);
     vec3 ambient = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5) * ao;
     vec3 Hh = normalize(L + V);
@@ -310,22 +297,6 @@ export const fragmentShader = /* glsl */ `
     // aerial haze: more with distance, less with altitude
     float fog = 1.0 - exp(-dist * uHaze * 0.55 / uWorld * exp(-max(vWorld.y, 0.0) / (uRelief * 1.5)));
     color = mix(color, uHazeColor, clamp(fog, 0.0, 1.0));
-
-    // ---- reveal: painted layout ahead of the ring, a bright front, a fading grid behind it ----
-    if (uFx > 0.0) {
-      float e = length(uv - 0.5) * 1.4142 + (fbm(uv * 12.0) - 0.5) * 0.06 - uReveal;   // > 0: not reached yet
-      float front = exp(-e * e / 0.00010);
-      if (e > 0.0) {
-        vec3 sk = texture2D(tSketch, uv).rgb + front * vec3(1.0, 0.9, 0.55);
-        gl_FragColor = vec4(sk, 1.0);
-        #include <colorspace_fragment>
-        return;
-      }
-      vec2 cell = abs(fract(uv * 40.0) - 0.5);
-      float grid = 1.0 - smoothstep(0.0, 0.03, min(cell.x, cell.y));
-      float trail = 1.0 - smoothstep(0.0, 0.26, -e);
-      color += (front * 14.0 + trail * trail * grid * 2.6) * vec3(1.0, 0.78, 0.25) / max(uExposure, 0.05);
-    }
 
     gl_FragColor = vec4(color * uExposure, 1.0);
     #include <tonemapping_fragment>
