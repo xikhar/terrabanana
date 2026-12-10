@@ -104,18 +104,77 @@ export const fragmentShader = /* glsl */ `
     return mix(1.0, clamp(lit, 0.0, 1.0), uShadow);
   }
 
-  // one material layer, sampled at two scales so the repeat does not show
-  void layer(int i, vec2 st, float w, inout vec3 col, inout vec3 nd, inout float rough) {
-    if (w < 0.015) return;
+  // ---- stochastic tiling ----
+  // A tileable texture repeated on a square grid shows that grid: every pebble comes back in the same place one tile on.
+  // Instead, each lookup blends three copies of the texture, each shifted and turned by a random amount fixed per cell
+  // of a triangle grid, so no feature recurs on a lattice (after Heitz & Neyret 2018 and Mikkelsen 2022).
+  // Blending three copies flattens contrast where they meet, so the result is pushed back out from the material's mean
+  // by the amount the weights averaged away (variance-preserving blend).
+  vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+
+  vec3 sAlbedo, sDetail;      // result of stochastic(): colour, and normal x/y (-1..1) with roughness
+  void stochastic(float f, vec2 st, vec2 dx, vec2 dy, vec3 mean) {
+    // triangle grid in skewed coordinates: which three cell corners surround this point, and how close each is
+    vec2 sk = mat2(1.0, 0.0, -0.57735027, 1.15470054) * (st * 2.0);
+    vec2 base = floor(sk);
+    vec3 t = vec3(fract(sk), 0.0); t.z = 1.0 - t.x - t.y;
+    float s = step(0.0, -t.z), s2 = 2.0 * s - 1.0;
+    vec3 w = vec3(-t.z * s2, s - t.y * s2, s - t.x * s2);
+    vec2 corner[3];
+    corner[0] = base + vec2(s, s); corner[1] = base + vec2(s, 1.0 - s); corner[2] = base + vec2(1.0 - s, s);
+    w = w * w * w; w /= (w.x + w.y + w.z);                      // sharper hand-over between copies
+    w *= step(vec3(0.05), w); w /= (w.x + w.y + w.z);           // a copy that barely counts is not sampled
+    vec3 c = vec3(0.0); vec2 n = vec2(0.0); float r = 0.0;
+    for (int k = 0; k < 3; k++) {
+      if (w[k] <= 0.0) continue;
+      vec2 h = hash2(corner[k] + f * 37.0), o = hash2(corner[k] + f * 37.0 + 71.3);
+      float a = h.x * 6.2831853, cs = cos(a), sn = sin(a);
+      mat2 R = mat2(cs, sn, -sn, cs);
+      vec3 uvw = vec3(R * st + o * 13.0, f);
+      vec3 ck = textureGrad(tMatAlbedo, uvw, R * dx, R * dy).rgb;  // the caller's footprint, so cell edges do not flicker
+      vec3 dk = textureGrad(tMatDetail, uvw, R * dx, R * dy).rgb;
+      c += w[k] * ck;
+      n += w[k] * (transpose(R) * (dk.xy * 2.0 - 1.0));            // a turned copy has its bumps turned too
+      r += w[k] * dk.z;
+    }
+    float gain = inversesqrt(dot(w, w));                         // 1 inside a cell, up to 1.73 where three copies meet
+    sAlbedo = max(mean + (c - mean) * gain, vec3(0.0));
+    sDetail = vec3(n * gain, r);
+  }
+
+  // one material layer in one projection: stochastic tiling at two scales, a noise field choosing between them.
+  // U and V are the world directions the texture's two axes run along, so its bumps can be put back into the world.
+  void layer(int i, vec2 st, vec2 dx, vec2 dy, float w, vec3 U, vec3 V, inout vec3 col, inout vec3 nd, inout float rough) {
     float f = float(i);
-    vec2 st2 = mat2(0.80, -0.60, 0.60, 0.80) * st * 0.23 + 0.37;
-    float mixv = smoothstep(0.3, 0.7, noise(st * 0.11 + f));
-    vec3 c1 = texture(tMatAlbedo, vec3(st, f)).rgb, c2 = texture(tMatAlbedo, vec3(st2, f)).rgb;
-    vec3 d1 = texture(tMatDetail, vec3(st, f)).rgb, d2 = texture(tMatDetail, vec3(st2, f)).rgb;
-    col += w * mix(c1, c2, mixv);
-    vec3 d = mix(d1, d2, mixv);
-    nd.xy += w * (d.xy * 2.0 - 1.0);
+    float mixv = smoothstep(0.4, 0.6, noise(st * 0.11 + f));     // both scales are only sampled in the band between
+    vec3 c = vec3(0.0), d = vec3(0.0);
+    if (mixv < 0.999) {
+      stochastic(f, st, dx, dy, uMatMean[i]);
+      c += (1.0 - mixv) * sAlbedo; d += (1.0 - mixv) * sDetail;
+    }
+    if (mixv > 0.001) {
+      mat2 turn = mat2(0.80, -0.60, 0.60, 0.80);
+      stochastic(f, turn * st * 0.23 + 0.37, turn * dx * 0.23, turn * dy * 0.23, uMatMean[i]);
+      c += mixv * sAlbedo; d += mixv * vec3(transpose(turn) * sDetail.xy, sDetail.z);
+    }
+    col += w * c;
+    nd += w * (U * d.x + V * d.y);
     rough += w * d.z;
+  }
+
+  // Three ways to lay a texture on the ground: looking down, and looking along each horizontal axis. Looking down
+  // is right for flat ground but smears the texture into streaks on a cliff, so steep ground takes the side views.
+  // Set once per pixel in main(); a projection with next to no weight is not sampled at all.
+  vec2 pSt[3], pDx[3], pDy[3];
+  vec3 pU[3], pV[3];
+  float pW[3];
+
+  void material(int i, float scale, float w, inout vec3 col, inout vec3 nd, inout float rough) {
+    if (w < 0.015) return;
+    for (int p = 0; p < 3; p++) {
+      if (pW[p] <= 0.0) continue;
+      layer(i, pSt[p] * scale, pDx[p] * scale, pDy[p] * scale, w * pW[p], pU[p], pV[p], col, nd, rough);
+    }
   }
 
   void main() {
@@ -164,24 +223,40 @@ export const fragmentShader = /* glsl */ `
     float gSum = max(grass + soil + sand, 1e-3);
     float wGrass = rest * grass / gSum, wSoil = rest * soil / gSum, wSand = rest * sand / gSum;
 
-    vec2 st = vWorld.xz / (38.0 * uTexScale);
-    vec3 mCol = vec3(0.0), nd = vec3(0.0); float rough = 0.0;
-    layer(0, st, wRock, mCol, nd, rough);
-    layer(1, st, wScree, mCol, nd, rough);
-    layer(2, st * 1.7, wGrass, mCol, nd, rough);
-    layer(3, st * 1.3, wSoil, mCol, nd, rough);
-    layer(4, st * 0.6, wSnow, mCol, nd, rough);
-    layer(5, st, wSand, mCol, nd, rough);
+    float tile = 38.0 * uTexScale;
+    pSt[0] = vWorld.xz / tile; pU[0] = vec3(1.0, 0.0, 0.0); pV[0] = vec3(0.0, 0.0, -1.0);   // from above
+    pSt[1] = vWorld.zy / tile; pU[1] = vec3(0.0, 0.0, 1.0); pV[1] = vec3(0.0, 1.0, 0.0);    // along x
+    pSt[2] = vWorld.xy / tile; pU[2] = vec3(1.0, 0.0, 0.0); pV[2] = vec3(0.0, 1.0, 0.0);    // along z
+    for (int p = 0; p < 3; p++) { pDx[p] = dFdx(pSt[p]); pDy[p] = dFdy(pSt[p]); }           // each one's footprint, taken once
+    // how much each projection counts: by how squarely the ground faces it, with the view from above favoured so
+    // the side views only take over past about 45 degrees of slope
+    vec3 facing = abs(N);
+    vec3 tw = pow(facing.yxz, vec3(6.0)) * vec3(2.0, 1.0, 1.0);
+    tw /= (tw.x + tw.y + tw.z);
+    tw *= step(vec3(0.08), tw);
+    tw /= (tw.x + tw.y + tw.z);
+    pW[0] = tw.x; pW[1] = tw.y; pW[2] = tw.z;
     vec3 mean = wRock * uMatMean[0] + wScree * uMatMean[1] + wGrass * uMatMean[2] + wSoil * uMatMean[3] + wSnow * uMatMean[4] + wSand * uMatMean[5];
 
-    // close-up detail fades with distance; far away the surface is the macro colour only
+    // close-up detail fades with distance; far away the surface is the macro colour only, and there the
+    // material textures are not sampled at all
     float dist = length(cameraPosition - vWorld);
     float near = 1.0 - smoothstep(uWorld * 0.10, uWorld * 0.55, dist);
+    vec3 mCol = mean, nd = vec3(0.0); float rough = 0.9;
+    if (near > 0.004) {
+      mCol = vec3(0.0); rough = 0.0;
+      material(0, 1.0, wRock, mCol, nd, rough);
+      material(1, 1.0, wScree, mCol, nd, rough);
+      material(2, 1.7, wGrass, mCol, nd, rough);
+      material(3, 1.3, wSoil, mCol, nd, rough);
+      material(4, 0.6, wSnow, mCol, nd, rough);
+      material(5, 1.0, wSand, mCol, nd, rough);
+    }
     vec3 detail = mix(vec3(1.0), mCol / max(mean, vec3(0.02)), near);
     vec3 fromImage = sat * detail;
     vec3 fromRules = mix(mean, mCol, near);
     vec3 albedo = uHasSatellite ? mix(fromRules, fromImage, uSatMix) : fromRules;
-    N = normalize(N + vec3(nd.x, 0.0, -nd.y) * 0.9 * near);
+    N = normalize(N + nd * 0.9 * near);
     rough = mix(0.9, clamp(rough, 0.25, 1.0), near);
 
     if (water > 0.0) {
